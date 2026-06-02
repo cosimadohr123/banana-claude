@@ -31,6 +31,7 @@ construct an optimized prompt using the 5-Component Formula from `references/pro
 | `/banana` | Interactive -- detect intent, craft prompt, generate |
 | `/banana generate <idea>` | Generate image with full prompt engineering |
 | `/banana edit <path> <instructions>` | Edit existing image intelligently |
+| `/banana remove-people <path>` | Remove background people, preserve main subject |
 | `/banana chat` | Multi-turn visual session (character/style consistent) |
 | `/banana inspire [category]` | Browse prompt database for ideas |
 | `/banana batch <idea> [N]` | Generate N variations (default: 3) |
@@ -220,6 +221,46 @@ magick input.png -resize 1080x1080 instagram.png
 
 Check if `magick` (ImageMagick 7) is available. Fall back to `convert` if not.
 
+## Background Person Removal (`/banana remove-people`)
+
+When the user uploads a photo and asks to remove people from the background:
+
+1. **Save the image** -- if passed inline from chat, write it to a temp file first:
+   ```bash
+   # The image is already base64-encoded by Claude -- decode and save
+   python3 -c "import base64,sys; open('/tmp/banana_input.jpg','wb').write(base64.b64decode(sys.stdin.read()))"
+   ```
+2. **Run the removal script:**
+   ```bash
+   python3 ${CLAUDE_SKILL_DIR}/scripts/remove_people.py \
+     --image /tmp/banana_input.jpg \
+     [--target "all|background|left|right|center|<description>"] \
+     [--replace-with "natural environment continuation"]
+   ```
+3. **Show the result** -- display the output image path and a brief description of what was removed.
+
+### Target options
+
+| `--target` value | What gets removed |
+|-----------------|-------------------|
+| `all` (default) | Every person except the main foreground subject |
+| `background` | All background figures |
+| `left` / `right` / `center` | Person on that side of the background |
+| `"woman in red dress"` | Free-text description of specific person |
+
+### Intelligent transformations for person removal
+
+| User says | Script target flag |
+|-----------|-------------------|
+| "remove the people in the background" | `--target background` |
+| "remove everyone except me" | `--target all` |
+| "remove the man on the right" | `--target right` |
+| "remove the woman behind me" | `--target "woman in the background"` |
+| "clean up the background" | `--target background` |
+
+If MCP `gemini_edit_image` is available, you may use it instead of the script with the same
+optimized prompt logic. Build the prompt following the Editing Workflows section below.
+
 ## Editing Workflows
 
 For `/banana edit`, Claude should also enhance the edit instruction:
@@ -233,6 +274,7 @@ Common intelligent edit transformations:
 | User says | Claude crafts |
 |-----------|---------------|
 | "remove background" | Detailed edge-preserving background removal instruction |
+| "remove people / persons in background" | Use `remove_people.py` -- see Background Person Removal section |
 | "make it warmer" | Specific color temperature shift with preservation notes |
 | "add text" | Font style, size, placement, contrast, readability notes |
 | "make it pop" | Increase saturation, add contrast, enhance focal point |
